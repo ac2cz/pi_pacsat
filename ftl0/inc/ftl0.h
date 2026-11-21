@@ -132,22 +132,22 @@ typedef struct InProcessFileUpload {
     uint32_t request_time; /* The date/time that this upload was requested */
 } InProcessFileUpload_t;
 
-int ftl0_connection_received(char *from_callsign, char *to_callsign, int channel, int incomming, unsigned char * data);
+int ftl0_connection_received(char *from_callsign, char *to_callsign, int channel);
 int ftl0_process_data(char *from_callsign, char *to_callsign, int channel, unsigned char *data, int len);
-int ftl0_disconnected(char *from_callsign, char *to_callsign, unsigned char *data, int len);
-int ftl0_next_action();
+int ftl0_disconnected(char *from_callsign);
+int ftl0_next_action(void);
 
 int ftl0_get_file_upload_record(uint32_t file_id, InProcessFileUpload_t * file_upload_record);
 int ftl0_set_file_upload_record(InProcessFileUpload_t * file_upload_record);
-uint32_t ftl0_get_space_reserved_by_upload_table();
+uint32_t ftl0_get_space_reserved_by_upload_table(void);
 int ftl0_update_file_upload_record(InProcessFileUpload_t * file_upload_record);
-int ftl0_load_upload_table();
-int ftl0_save_upload_table();
+int ftl0_load_upload_table(void);
+int ftl0_save_upload_table(void);
 void ftl0_maintenance(time_t now, char *upload_folder);
 
-int test_ftl0_upload_table();
-int test_ftl0_frame();
-int test_ftl0_list();
-int test_ftl0_action();
+int test_ftl0_upload_table(void);
+int test_ftl0_frame(void);
+int test_ftl0_list(void);
+int test_ftl0_action(void);
 
 #endif /* FTL0_H_ */

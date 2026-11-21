@@ -97,7 +97,6 @@ struct pb_entry {
 	int pb_type; /* DIR or FILE request */
 	char callsign[MAX_CALLSIGN_LEN];
 	DIR_NODE *node; /* Pointer to the node that we should broadcast next */
-//	int file_id; /* File id of the file we are broadcasting if this is a file request */
 	int offset; /* The current offset in the file we are broadcasting or the PFH we are transmitting */
 	int block_size; /* The maximum size of broadcasts. THIS IS CURRENTLY IGNORED but in theory is sent from the ground for file requests */
 	void *hole_list; /* This is a DIR or FILE hole list */
@@ -110,9 +109,9 @@ typedef struct pb_entry PB_ENTRY;
 /* Forward declarations */
 static int pb_send_ok(char *from_callsign);
 static int pb_send_err(char *from_callsign, int err);
-static int pb_send_status();
+static int pb_send_status(void);
 static int pb_check_auth(char *from_callsign, unsigned char *data, int *len, int min_body_len);
-static int pb_add_request(char *from_callsign, int type, DIR_NODE * node, int file_id, int offset, void *holes, int num_of_holes);
+static int pb_add_request(char *from_callsign, int type, DIR_NODE * node, int offset, void *holes, int num_of_holes);
 static int pb_handle_dir_request(char *from_callsign, unsigned char *data, int len);
 static int pb_handle_file_request(char *from_callsign, unsigned char *data, int len);
 static void pb_make_list_str(char *buffer, int len);
@@ -168,7 +167,7 @@ static int pb_status_pending = false; /* A station left the PB, send status at t
  * Returns EXIT_SUCCESS unless it was unable to send the request to the TNC
  *
  */
-static int pb_send_status() {
+static int pb_send_status(void) {
 	if (!g_state_pb_open) {
 		unsigned char shut[] = "PB Closed.";
 		int rc = EXIT_SUCCESS;
@@ -244,7 +243,7 @@ static int pb_send_err(char *from_callsign, int err) {
  * returns EXIT_SUCCESS it it succeeds or EXIT_FAILURE if the PB is shut or full
  *
  */
-static int pb_add_request(char *from_callsign, int type, DIR_NODE * node, int file_id, int offset, void *holes, int num_of_holes) {
+static int pb_add_request(char *from_callsign, int type, DIR_NODE * node, int offset, void *holes, int num_of_holes) {
 	if (!g_state_pb_open) return EXIT_FAILURE;
 	if (number_on_pb == MAX_PB_LENGTH) {
 		return EXIT_FAILURE; // PB full
@@ -368,7 +367,7 @@ static void pb_make_list_str(char *buffer, int len) {
 	}
 }
 
-static void pb_debug_print_list() {
+static void pb_debug_print_list(void) {
 	char buffer[256];
 	pb_make_list_str(buffer, sizeof(buffer));
 	debug_print("%s\n",buffer);
@@ -402,7 +401,7 @@ static void pb_debug_print_list_item(int i) {
  * callsign.
  *
  */
-void pb_process_frame(char *from_callsign, char *to_callsign, unsigned char *data, int len) {
+void pb_process_frame(char *from_callsign, unsigned char *data, int len) {
     struct t_ax25_header *broadcast_request_header = (struct t_ax25_header *)data;
     int pid = broadcast_request_header->pid & 0xff;
 
@@ -486,7 +485,7 @@ static int pb_handle_dir_request(char *from_callsign, unsigned char *data, int l
 
 		/* Get the number of holes in this request and make sure it is in a valid range */
 		int num_of_holes = get_num_of_dir_holes(len);
-		if (num_of_holes < 1 || num_of_holes > AX25_MAX_DATA_LEN / sizeof(DIR_DATE_PAIR)) {
+		if (num_of_holes < 1 || num_of_holes > AX25_MAX_DATA_LEN / (int)sizeof(DIR_DATE_PAIR)) {
 			/* This does not have a valid holes list */
 			rc = pb_send_err(from_callsign, PB_ERR_FILE_INVALID_PACKET);
 			if (rc != EXIT_SUCCESS) {
@@ -497,7 +496,7 @@ static int pb_handle_dir_request(char *from_callsign, unsigned char *data, int l
 		}
 		/* Add to the PB if we can*/
 		DIR_DATE_PAIR * holes = get_dir_holes_list(data);
-		if (pb_add_request(from_callsign, PB_DIR_REQUEST_TYPE, NULL, 0, 0, holes, num_of_holes) == EXIT_SUCCESS) {
+		if (pb_add_request(from_callsign, PB_DIR_REQUEST_TYPE, NULL, 0, holes, num_of_holes) == EXIT_SUCCESS) {
 			// ACK the station
 			rc = pb_send_ok(from_callsign);
 			if (rc != EXIT_SUCCESS) {
@@ -655,7 +654,7 @@ static int pb_handle_file_request(char *from_callsign, unsigned char *data, int 
 		/* least sig 2 bits of flags are 00 if this is a request to send a new file */
 		// Add to the PB
 		//debug_print(" - send whole file\n");
-		if (pb_add_request(from_callsign, PB_FILE_REQUEST_TYPE, node, file_header->file_id, 0, 0, 0) == EXIT_SUCCESS) {
+		if (pb_add_request(from_callsign, PB_FILE_REQUEST_TYPE, node, 0, 0, 0) == EXIT_SUCCESS) {
 			// ACK the station
 			rc = pb_send_ok(from_callsign);
 			if (rc != EXIT_SUCCESS) {
@@ -684,7 +683,7 @@ static int pb_handle_file_request(char *from_callsign, unsigned char *data, int 
 	case PB_FILE_HOLE_LIST :
 		/* Process the hole list for the file */
 		num_of_holes = get_num_of_file_holes(len);
-		if (num_of_holes < 1 || num_of_holes > AX25_MAX_DATA_LEN / sizeof(FILE_DATE_PAIR)) {
+		if (num_of_holes < 1 || num_of_holes > AX25_MAX_DATA_LEN / (int)sizeof(FILE_DATE_PAIR)) {
 			/* This does not have a valid holes list */
 			rc = pb_send_err(from_callsign, PB_ERR_FILE_INVALID_PACKET);
 			if (rc != EXIT_SUCCESS) {
@@ -708,7 +707,7 @@ static int pb_handle_file_request(char *from_callsign, unsigned char *data, int 
 //				return EXIT_FAILURE;
 //			}
 //		}
-		if (pb_add_request(from_callsign, PB_FILE_REQUEST_TYPE, node, file_header->file_id, 0, holes, num_of_holes) == EXIT_SUCCESS) {
+		if (pb_add_request(from_callsign, PB_FILE_REQUEST_TYPE, node, 0, holes, num_of_holes) == EXIT_SUCCESS) {
 			// ACK the station
 			rc = pb_send_ok(from_callsign);
 			if (rc != EXIT_SUCCESS) {
@@ -838,7 +837,7 @@ int pb_next_action() {
 			}
 
 			/* Send the fill and finish */
-			int rc = EXIT_SUCCESS;
+			rc = EXIT_SUCCESS;
 			if (!g_run_self_test)
 				send_raw_packet(g_broadcast_callsign, QST, PID_DIRECTORY, packet_data_bytes, data_len);
 			//int rc = send_raw_packet('K', g_bbs_callsign, QST, PID_DIRECTORY, data_bytes, data_len);
@@ -894,7 +893,7 @@ int pb_next_action() {
 			}
 
 			/* If we are done then remove this request */
-			if (pb_list[current_station_on_pb].offset >= pb_list[current_station_on_pb].node->pfh->fileSize) {
+			if (pb_list[current_station_on_pb].offset >= (int)pb_list[current_station_on_pb].node->pfh->fileSize) {
 				pb_remove_request(current_station_on_pb);
 				/* If we removed a station then we don't want/need to increment the current station pointer */
 				return EXIT_SUCCESS;
@@ -927,7 +926,7 @@ int pb_next_action() {
 				return EXIT_SUCCESS;
 			}
 			if (pb_list[current_station_on_pb].offset >= holes[current_hole_num].offset + holes[current_hole_num].length
-					|| pb_list[current_station_on_pb].offset >= pb_list[current_station_on_pb].node->pfh->fileSize) {
+					|| pb_list[current_station_on_pb].offset >= (int)pb_list[current_station_on_pb].node->pfh->fileSize) {
 				/* We have finished this hole, or we are at the end of the file */
 				pb_list[current_station_on_pb].current_hole_num++;
 				if (pb_list[current_station_on_pb].current_hole_num == pb_list[current_station_on_pb].hole_num) {
@@ -1127,7 +1126,7 @@ static int pb_make_dir_broadcast_packet(DIR_NODE *node, unsigned char *data_byte
 	*offset = *offset + num;
 	/* Copy the bytes into the frame */
 	unsigned char *header = (unsigned char *)&dir_broadcast;
-	for (int i=0; i<sizeof(PB_DIR_HEADER);i++ )
+	for (int i=0; i<(int)sizeof(PB_DIR_HEADER);i++ )
 		data_bytes[i] = header[i];
 	for (int i=0; i<num; i++)
 		data_bytes[i+sizeof(PB_DIR_HEADER)] = packet_buffer[i];
@@ -1197,7 +1196,7 @@ static int pb_make_file_broadcast_packet(HEADER *pfh, unsigned char *data_bytes,
 
 	/* Copy the bytes into the frame */
 	unsigned char *header = (unsigned char *)&file_broadcast_header;
-	for (int i=0; i<sizeof(PB_FILE_HEADER);i++ )
+	for (int i=0; i<(int)sizeof(PB_FILE_HEADER);i++ )
 		data_bytes[i] = header[i];
 	for (int i=0; i<number_of_bytes_read; i++)
 		data_bytes[i+sizeof(PB_FILE_HEADER)] = buffer[i];
@@ -1241,9 +1240,9 @@ int test_pb_list() {
 	char data[] = {0x25,0x9f,0x3d,0x63,0xff,0xff,0xff,0x7f};
 	DIR_DATE_PAIR * holes = (DIR_DATE_PAIR *)&data;
 
-	rc = pb_add_request("AC2CZ", PB_FILE_REQUEST_TYPE, NULL, 3, 0, NULL, 0);
+	rc = pb_add_request("AC2CZ", PB_FILE_REQUEST_TYPE, NULL, 0, NULL, 0);
 	if (rc != EXIT_SUCCESS) {printf("** Could not add callsign\n"); return EXIT_FAILURE; }
-	rc = pb_add_request("VE2XYZ", PB_DIR_REQUEST_TYPE, NULL, 0, 0, NULL, 0);
+	rc = pb_add_request("VE2XYZ", PB_DIR_REQUEST_TYPE, NULL, 0, NULL, 0);
 	if (rc != EXIT_SUCCESS) {printf("** Could not add callsign\n"); return EXIT_FAILURE; }
 	pb_debug_print_list();
 	if (strcmp(pb_list[0].callsign, "AC2CZ") != 0) {printf("** Mismatched callsign 0\n"); return EXIT_FAILURE;}
@@ -1257,9 +1256,9 @@ int test_pb_list() {
 	if (strcmp(pb_list[0].callsign, "VE2XYZ") != 0) {printf("** Mismatched callsign 0 after head removed\n"); return EXIT_FAILURE;}
 
 	debug_print("ADD two more Calls\n");
-	rc = pb_add_request("G0KLA", PB_FILE_REQUEST_TYPE, NULL, 3, 0, NULL, 0);
+	rc = pb_add_request("G0KLA", PB_FILE_REQUEST_TYPE, NULL, 0, NULL, 0);
 	if (rc != EXIT_SUCCESS) {printf("** Could not add callsign\n"); return EXIT_FAILURE; }
-	rc = pb_add_request("WA1QQQ", PB_DIR_REQUEST_TYPE, NULL, 0, 0, NULL, 0);
+	rc = pb_add_request("WA1QQQ", PB_DIR_REQUEST_TYPE, NULL, 0, NULL, 0);
 	if (rc != EXIT_SUCCESS) {printf("** Could not add callsign\n"); return EXIT_FAILURE; }
 	pb_debug_print_list();
 
@@ -1285,17 +1284,17 @@ int test_pb_list() {
 
 	// Test PB Full
 	debug_print("ADD Calls and test FULL\n");
-	if( pb_add_request("A1A", PB_DIR_REQUEST_TYPE, NULL, 0, 0, holes, 1) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
-	if( pb_add_request("B1B", PB_FILE_REQUEST_TYPE, NULL, 3, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
-	if( pb_add_request("C1C", PB_DIR_REQUEST_TYPE, NULL, 0, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
-	if( pb_add_request("D1D", PB_DIR_REQUEST_TYPE, NULL, 0, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
-	if( pb_add_request("E1E", PB_DIR_REQUEST_TYPE, NULL, 0, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
-	if( pb_add_request("F1F", PB_FILE_REQUEST_TYPE, &test_node, 3, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
-	if( pb_add_request("G1G", PB_FILE_REQUEST_TYPE, NULL, 3, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
-	if( pb_add_request("H1H", PB_DIR_REQUEST_TYPE, NULL, 0, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
-	if( pb_add_request("I1I", PB_DIR_REQUEST_TYPE, NULL, 0, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
-	if( pb_add_request("J1J", PB_DIR_REQUEST_TYPE, NULL, 0, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
-	if( pb_add_request("K1K", PB_DIR_REQUEST_TYPE, NULL, 0, 0, NULL, 0) != EXIT_FAILURE) {debug_print("ERROR: Added call to FULL PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("A1A", PB_DIR_REQUEST_TYPE, NULL, 0, holes, 1) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("B1B", PB_FILE_REQUEST_TYPE, NULL, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("C1C", PB_DIR_REQUEST_TYPE, NULL, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("D1D", PB_DIR_REQUEST_TYPE, NULL, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("E1E", PB_DIR_REQUEST_TYPE, NULL, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("F1F", PB_FILE_REQUEST_TYPE, &test_node, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("G1G", PB_FILE_REQUEST_TYPE, NULL, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("H1H", PB_DIR_REQUEST_TYPE, NULL, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("I1I", PB_DIR_REQUEST_TYPE, NULL, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("J1J", PB_DIR_REQUEST_TYPE, NULL, 0, NULL, 0) != EXIT_SUCCESS) {debug_print("ERROR: Could not add call to PB list\n");return EXIT_FAILURE; }
+	if( pb_add_request("K1K", PB_DIR_REQUEST_TYPE, NULL, 0, NULL, 0) != EXIT_FAILURE) {debug_print("ERROR: Added call to FULL PB list\n");return EXIT_FAILURE; }
 
 	if (strcmp(pb_list[0].callsign, "A1A") != 0) {printf("** Mismatched callsign 0\n"); return EXIT_FAILURE;}
 	if (strcmp(pb_list[1].callsign, "B1B") != 0) {printf("** Mismatched callsign 1\n"); return EXIT_FAILURE;}
@@ -1392,7 +1391,7 @@ int test_pb() {
 	if (num_of_holes != 1)  { printf("** Number of holes is wrong\n"); return EXIT_FAILURE; }
 	DIR_DATE_PAIR * holes = get_dir_holes_list(data);
 
-	rc = pb_add_request("AC2CZ", PB_DIR_REQUEST_TYPE, NULL, 0, 0, holes, num_of_holes);
+	rc = pb_add_request("AC2CZ", PB_DIR_REQUEST_TYPE, NULL, 0, holes, num_of_holes);
 	debug_print("List at start:\n");
 	pb_debug_print_list();
 

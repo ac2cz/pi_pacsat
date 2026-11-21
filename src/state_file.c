@@ -123,7 +123,7 @@ void load_state(char *filepath) {
 	}
 }
 
-void save_state() {
+void save_state(void) {
 	if (filename[0] == '\0') {
 		/* State was never loaded by this process (e.g. pacsat_preload),
 		 * so there is nothing to save and no file we own */

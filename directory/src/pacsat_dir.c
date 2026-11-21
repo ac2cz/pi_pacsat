@@ -64,6 +64,7 @@
 
 /* Program include files */
 #include "config.h"
+#include "pacsat_dir.h"
 #include "state_file.h"
 #include "pacsat_dir.h"
 #include "pacsat_header.h"
@@ -74,10 +75,14 @@
 
 
 /* Forward declarations */
+static void insert_after(DIR_NODE *p, DIR_NODE *new_node);
+static int dir_make_dir(char * folder);
 static void dir_unlink_node(DIR_NODE *node);
-void dir_debug_print(DIR_NODE *p);
+static void dir_debug_print(DIR_NODE *p);
 static int dir_load_pacsat_file(char *psf_name);
 static int dir_fs_update_header_id_and_uptime(char *file_name_with_path, HEADER *pfh);
+static int cp(const char *from, const char *to);
+static int make_three_test_entries(void);
 
 /* Dir variables */
 static DIR_NODE *dir_head = NULL;  // the head of the directory linked list
@@ -95,19 +100,19 @@ static char img_folder[MAX_FILE_PATH_LEN]; // Directory path of the image folder
 static unsigned char pfh_byte_buffer[MAX_PFH_LENGTH]; // needs to be bigger than largest header but does not need to be the whole file
 static int number_of_files = 0;
 
-uint32_t dir_get_num_of_files() {
+uint32_t dir_get_num_of_files(void) {
 	return number_of_files;
 }
 
-DIR_NODE * dir_get_head() {
+DIR_NODE * dir_get_head(void) {
 	return dir_head;
 }
 
-DIR_NODE * dir_get_tail() {
+DIR_NODE * dir_get_tail(void) {
 	return dir_tail;
 }
 
-int dir_make_dir(char * folder) {
+static int dir_make_dir(char * folder) {
 	struct stat st = {0};
 	if (stat(folder, &st) == -1) {
 		if (mkdir(folder, 0700) == -1) {
@@ -174,11 +179,11 @@ int dir_init(char *folder) {
 void dir_get_upload_file_path_from_file_id(int file_id, char *filename, int max_len) {
 	char file_id_str[5];
 	snprintf(file_id_str, 5, "%04x",file_id);
-	strlcpy(filename, upload_folder, MAX_FILE_PATH_LEN);
-	strlcat(filename, "/", MAX_FILE_PATH_LEN);
-	strlcat(filename, file_id_str, MAX_FILE_PATH_LEN);
-	strlcat(filename, ".", MAX_FILE_PATH_LEN);
-	strlcat(filename, "upload", MAX_FILE_PATH_LEN);
+	strlcpy(filename, upload_folder, max_len);
+	strlcat(filename, "/", max_len);
+	strlcat(filename, file_id_str, max_len);
+	strlcat(filename, ".", max_len);
+	strlcat(filename, "upload", max_len);
 }
 
 ///**
@@ -200,10 +205,10 @@ void dir_get_upload_file_path_from_file_id(int file_id, char *filename, int max_
 void dir_get_file_path_from_file_id(int file_id, char *dir_name, char *filename, int max_len) {
 	char file_id_str[5];
 	snprintf(file_id_str, 5, "%04x",file_id);
-	strlcpy(filename, dir_name, MAX_FILE_PATH_LEN);
-	strlcat(filename, "/", MAX_FILE_PATH_LEN);
-	strlcat(filename, file_id_str, MAX_FILE_PATH_LEN);
-	strlcat(filename, PSF_FILE_EXT, MAX_FILE_PATH_LEN);
+	strlcpy(filename, dir_name, max_len);
+	strlcat(filename, "/", max_len);
+	strlcat(filename, file_id_str, max_len);
+	strlcat(filename, PSF_FILE_EXT, max_len);
 }
 
 void dir_get_filename_from_file_id(uint32_t file_id, char *file_name, int max_len) {
@@ -228,7 +233,7 @@ uint32_t dir_get_file_id_from_filename(char *file_name) {
  * received, but we need to allocate it before that.
  *
  */
-int dir_next_file_number() {
+int dir_next_file_number(void) {
 	g_dir_next_file_number++;
 	save_state();
 	return g_dir_next_file_number;
@@ -238,42 +243,42 @@ int dir_next_file_number() {
  * Return the upload time for a record that we are updating and guarantee that it is unique.
  *
  */
-uint32_t dir_get_upload_time_now() {
+uint32_t dir_get_upload_time_now(void) {
 	uint32_t now = time(0);
 	if (dir_tail->pfh->uploadTime == now)
 		now = now + 1;
 	return now;
 }
 
-char *get_data_folder() {
+char *get_data_folder(void) {
 	return data_folder; // We can return this because it is static
 }
 
-char *get_dir_folder() {
+char *get_dir_folder(void) {
 	return dir_folder; // We can return this because it is static
 }
 
-char *get_upload_folder() {
+char *get_upload_folder(void) {
 	return upload_folder; // We can return this because it is static
 }
 
-char *get_wod_folder() {
+char *get_wod_folder(void) {
 	return wod_folder; // We can return this because it is static
 }
 
-char *get_senwod_folder() {
+char *get_senwod_folder(void) {
 	return senwod_folder; // We can return this because it is static
 }
 
-char *get_log_folder() {
+char *get_log_folder(void) {
 	return log_folder; // We can return this because it is static
 }
 
-char *get_txt_folder() {
+char *get_txt_folder(void) {
 	return txt_folder; // We can return this because it is static
 }
 
-char *get_img_folder() {
+char *get_img_folder(void) {
 	return img_folder; // We can return this because it is static
 }
 
@@ -284,7 +289,7 @@ char *get_img_folder() {
  * p may not be NULL
  *
  */
-void insert_after(DIR_NODE *p, DIR_NODE *new_node) {
+static void insert_after(DIR_NODE *p, DIR_NODE *new_node) {
 	assert(p != NULL);
 	new_node->next = p->next; // which may be null if at end of list
 	new_node->prev = p;
@@ -402,7 +407,7 @@ DIR_NODE * dir_add_pfh(HEADER *new_pfh, char *filename) {
  * Remove all entries from the dir linked list and free all the
  * memory held by the list and the pacsat file headers.
  */
-void dir_free() {
+void dir_free(void) {
 	DIR_NODE *p = dir_head;
 	while (p != NULL) {
 		DIR_NODE *node = p;
@@ -500,7 +505,7 @@ int dir_update_node(DIR_NODE *node) {
  * If DEBUG is set then print out all of the entries of the dir linked list.
  *
  */
-void dir_debug_print(DIR_NODE *p) {
+static void dir_debug_print(DIR_NODE *p) {
 #ifdef DEBUG
 
 	if (p == NULL)
@@ -556,7 +561,7 @@ int dir_load_pacsat_file(char *psf_name) {
 		if (pfh != NULL) free(pfh);
 		return EXIT_FAILURE;
 	} else {
-		if (pfh->fileId > g_dir_next_file_number)
+		if (pfh->fileId > (uint32_t)g_dir_next_file_number)
 			g_dir_next_file_number = pfh->fileId;
 		return EXIT_SUCCESS;
 	}
@@ -571,7 +576,7 @@ int dir_load_pacsat_file(char *psf_name) {
  * dir_init().  For every file that ends with PSF_FILE_EXT (.act) we attempt to extract a
  * pacsat file header and add it to dir.
  */
-int dir_load() {
+int dir_load(void) {
 	dir_free();
 	DIR * d = opendir(dir_folder);
 	if (d == NULL) {
@@ -739,7 +744,7 @@ DIR_NODE * dir_get_pfh_by_userfilename(char *filename, DIR_NODE *p ) {
  * be found then return NULL
  *
  */
-DIR_NODE * dir_get_node_by_id(int file_id) {
+DIR_NODE * dir_get_node_by_id(uint32_t file_id) {
 	DIR_NODE *p = dir_head;
 	while (p != NULL) {
 		if (p->pfh->fileId == file_id)
@@ -753,8 +758,7 @@ DIR_NODE * dir_get_node_by_id(int file_id) {
  * Utility function to copy a file
  * Based on stackoverflow answer: https://stackoverflow.com/questions/2180079/how-can-i-copy-a-file-on-unix-using-c
  */
-int cp(const char *from, const char *to)
-{
+static int cp(const char *from, const char *to) {
     int fd_to, fd_from;
     char buf[4096];
     ssize_t nread;
@@ -1189,7 +1193,7 @@ static int dir_fs_update_header_id_and_uptime(char *file_name_with_path, HEADER 
  * SELF TESTS FOLLOW
  */
 
-int make_big_test_dir() {
+int make_big_test_dir(void) {
 	int rc = EXIT_SUCCESS;
 
 	debug_print("TEST Create a file\n");
@@ -1224,7 +1228,7 @@ int make_big_test_dir() {
 	return rc;
 }
 
-int make_three_test_entries() {
+static int make_three_test_entries(void) {
 	int rc = EXIT_SUCCESS;
 	/* Make three test files */
 	char filename1[MAX_FILE_PATH_LEN];
@@ -1285,7 +1289,7 @@ int make_three_test_entries() {
  * issues because it creates, saves and loads just one file.
  *
  */
-int test_pacsat_dir_one() {
+int test_pacsat_dir_one(void) {
 	printf("##### TEST PACSAT DIR 1 FILE:\n");
 		int rc = EXIT_SUCCESS;
 	debug_print("TEST Create a file\n");
@@ -1335,7 +1339,7 @@ int test_pacsat_dir_one() {
 	return rc;
 }
 
-int test_pacsat_dir() {
+int test_pacsat_dir(void) {
 	printf("##### TEST PACSAT DIR:\n");
 	int rc = EXIT_SUCCESS;
 
@@ -1402,10 +1406,10 @@ int test_pacsat_dir() {
 	if (dir_load() != EXIT_SUCCESS) { printf("** Error testing duplicate insertion\n"); return EXIT_FAILURE; } // confirm duplicates not loaded
 
 	/* Test search for file */
-	if (dir_get_node_by_id(1) == NULL) { printf("** Error finding file 1\n"); return EXIT_FAILURE; }
-	DIR_NODE * last = dir_get_node_by_id(4);
+	if (dir_get_node_by_id((uint32_t)1) == NULL) { printf("** Error finding file 1\n"); return EXIT_FAILURE; }
+	DIR_NODE * last = dir_get_node_by_id((uint32_t)4);
 	if ( last == NULL) { printf("** Error finding file 4\n"); return EXIT_FAILURE; }
-	if (dir_get_node_by_id(9999) != NULL) { printf("** Error with search for missing file\n"); return EXIT_FAILURE; }
+	if (dir_get_node_by_id((uint32_t)9999) != NULL) { printf("** Error with search for missing file\n"); return EXIT_FAILURE; }
 	// We should have only 4 files
 	int c = 0;
 	DIR_NODE *p = dir_head;

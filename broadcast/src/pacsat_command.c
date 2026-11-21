@@ -59,8 +59,8 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 
 		if(sw_command->namespaceNumber != SWCmdNSPacsat) return EXIT_SUCCESS; // This was not for us, ignore
 
-//		debug_print("Received PACSAT Command %04x addr: %d names: %d cmd %d from %s length %d\n",(sw_command->dateTime),
-//				sw_command->address, sw_command->namespaceNumber, (sw_command->comArg.command), from_callsign, len);
+		debug_print("Received PACSAT Command %04x addr: %d names: %d cmd %d from %s length %d\n",(sw_command->dateTime),
+				sw_command->address, sw_command->namespaceNumber, (sw_command->comArg.command), from_callsign, len);
 
 		//	int i;
 	//	for (i=0; i<4; i++)
@@ -103,7 +103,7 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 					g_pb_max_period_for_client_in_seconds = sw_command->comArg.arguments[2];
 				}
 				last_command_rc = EXIT_SUCCESS;
-				int rc = pb_send_cmd_ok(from_callsign);
+				rc = pb_send_cmd_ok(from_callsign);
 				if (rc != EXIT_SUCCESS) {
 					debug_print("\n Error : Could not send OK Response to TNC \n");
 				}
@@ -120,7 +120,7 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 					g_uplink_max_period_for_client_in_seconds = sw_command->comArg.arguments[2];
 				}
 				last_command_rc = EXIT_SUCCESS;
-				int rc = pb_send_cmd_ok(from_callsign);
+				rc = pb_send_cmd_ok(from_callsign);
 				if (rc != EXIT_SUCCESS) {
 					debug_print("\n Error : Could not send OK Response to TNC \n");
 				}
@@ -184,7 +184,7 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 				}
 
 				last_command_rc = EXIT_SUCCESS;
-				int rc = pb_send_cmd_ok(from_callsign);
+				rc = pb_send_cmd_ok(from_callsign);
 				if (rc != EXIT_SUCCESS) {
 					debug_print("\n Error : Could not send OK Response to TNC \n");
 				}
@@ -232,7 +232,7 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 					}
 					break;
 				}
-				int rc = pc_delete_file_from_folder(node, folder, is_directory_folder);
+				rc = pc_delete_file_from_folder(node, folder, is_directory_folder);
 				if (rc == EXIT_SUCCESS) {
 					if (!is_directory_folder) {
 						if (dir_update_node(node) != EXIT_SUCCESS) {
@@ -304,7 +304,7 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 
 				/* Send Ok here as command is valid and any other errors below are ignored. */
 				last_command_rc = EXIT_SUCCESS;
-				int rc = pb_send_cmd_ok(from_callsign);
+				rc = pb_send_cmd_ok(from_callsign);
 				if (rc != EXIT_SUCCESS) {
 					debug_print("\n Error : Could not send OK Response to TNC \n");
 				}
@@ -345,7 +345,7 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 				save_state();
 
 				last_command_rc = EXIT_SUCCESS;
-				int rc = pb_send_cmd_ok(from_callsign);
+				rc = pb_send_cmd_ok(from_callsign);
 				if (rc != EXIT_SUCCESS) {
 					debug_print("\n Error : Could not send OK Response to TNC \n");
 				}
@@ -385,7 +385,7 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 				}
 
 				last_command_rc = EXIT_SUCCESS;
-				int rc = pb_send_cmd_ok(from_callsign);
+				rc = pb_send_cmd_ok(from_callsign);
 				if (rc != EXIT_SUCCESS) {
 					debug_print("\n Error : Could not send OK Response to TNC \n");
 				}
@@ -535,7 +535,7 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 				}
 
 				last_command_rc = EXIT_SUCCESS;
-				int rc = pb_send_cmd_ok(from_callsign);
+				rc = pb_send_cmd_ok(from_callsign);
 				if (rc != EXIT_SUCCESS) {
 					debug_print("\n Error : Could not send OK Response to TNC \n");
 				}

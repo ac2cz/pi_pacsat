@@ -302,7 +302,7 @@ int main(int argc, char *argv[]) {
 	int frame_num = 0;
 	while(1) {
 		struct t_agw_frame_ptr frame;
-		int rc = get_next_frame(frame_num, &frame);
+		rc = get_next_frame(frame_num, &frame);
 
 		if (rc == EXIT_SUCCESS) {
 			frame_num++;
@@ -335,7 +335,7 @@ int main(int argc, char *argv[]) {
 
 				/* Only send Broadcast UI frames to the PB */
 				if (strncasecmp(frame.header->call_to, g_broadcast_callsign, MAX_CALLSIGN_LEN) == 0)
-					pb_process_frame (frame.header->call_from, frame.header->call_to, frame.data, frame.header->data_len);
+					pb_process_frame (frame.header->call_from, frame.data, frame.header->data_len);
 				break;
 			case 'C': // Connected to a station
 //				debug_print("CON:%d:",frame_num);
@@ -345,11 +345,11 @@ int main(int argc, char *argv[]) {
 
 				if (strncmp((char *)frame.data, "*** CONNECTED To Station", 24) == 0) {
 					// Incoming: Other station initiated the connect request.
-					ftl0_connection_received (frame.header->call_from, frame.header->call_to, frame.header->portx, 1, frame.data);
+					ftl0_connection_received (frame.header->call_from, frame.header->call_to, frame.header->portx);
 				}
 				else if (strncmp((char *)frame.data, "*** CONNECTED With Station", 26) == 0) {
 					// Outgoing: Other station accepted my connect request.
-					ftl0_connection_received (frame.header->call_from, frame.header->call_to, frame.header->portx, 0, frame.data);
+					ftl0_connection_received (frame.header->call_from, frame.header->call_to, frame.header->portx);
 				}
 				break;
 
@@ -367,7 +367,7 @@ int main(int argc, char *argv[]) {
 				print_header(frame.header);
 				print_data(frame.data, frame.header->data_len);
 				debug_print("\n");
-				ftl0_disconnected(frame.header->call_from, frame.header->call_to, frame.data, frame.header->data_len);
+				ftl0_disconnected(frame.header->call_from);
 				break;
 			}
 		} else {

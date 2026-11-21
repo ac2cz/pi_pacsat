@@ -102,27 +102,32 @@ char * ftl0_packet_type_names[] = {
 };
 
 /* Forward declarations */
-int ftl0_send_status();
-int ftl0_add_request(char *from_callsign, int channel, int file_id);
-int ftl0_remove_request(int pos);
-void ftl0_make_list_str(char *buffer, int len);
-void ftl0_debug_print_list();
-void ftl0_debug_print_list_item(int i);
-void ftl0_disconnect(char *to_callsign, int channel);
-int ftl0_send_err(char *from_callsign, int channel, int err);
-int ftl0_send_ack(char *from_callsign, int channel);
-int ftl0_send_nak(char *from_callsign, int channel, int err);
-int ftl0_process_auth_upload_cmd(int selected_station, char *from_callsign, int channel, unsigned char *data, int len);
-int ftl0_process_upload_cmd(int list_num, char *from_callsign, int channel, unsigned char *data, int len);
-int ftl0_process_data_cmd(int selected_station, char *from_callsign, int channel, unsigned char *data, int len);
-int ftl0_process_auth_data_end_cmd(int selected_station, char *from_callsign, int channel, unsigned char *data, int len);
-int ftl0_process_data_end_cmd(int selected_station, char *from_callsign, int channel, FTL0_AUTH_DATA_END *data_end_cmd);
-int ftl0_make_packet(unsigned char *data_bytes, unsigned char *info, int length, int frame_type);
-int ftl0_parse_packet_type(unsigned char * data);
-int ftl0_parse_packet_length(unsigned char * data);
-int ftl0_clear_upload_table();
-int ftl0_remove_upload_file(uint32_t file_id);
-int ftl0_remove_file_upload_record(uint32_t id);
+static int ftl0_send_status(void);
+static int ftl0_add_request(char *from_callsign, int channel, int file_id);
+static int ftl0_remove_request(int pos);
+static void ftl0_make_list_str(char *buffer, int len);
+static void ftl0_debug_print_list(void);
+static void ftl0_debug_print_list_item(int i);
+static int ftl0_get_list_number_by_callsign(char *from_callsign);
+static void ftl0_disconnect(char *to_callsign, int channel);
+static int ftl0_send_err(char *from_callsign, int channel, int err);
+static int ftl0_send_ack(char *from_callsign, int channel);
+static int ftl0_send_nak(char *from_callsign, int channel, int err);
+static int ftl0_process_auth_upload_cmd(int selected_station, char *from_callsign, int channel, unsigned char *data);
+static int ftl0_process_upload_cmd(int list_num, char *from_callsign, int channel, unsigned char *data);
+static int ftl0_process_data_cmd(int selected_station, unsigned char *data, int len);
+static int ftl0_process_auth_data_end_cmd(int selected_station, unsigned char *data);
+static int ftl0_process_data_end_cmd(int selected_station, FTL0_AUTH_DATA_END *data_end_cmd);
+static int ftl0_make_packet(unsigned char *data_bytes, unsigned char *info, int length, int frame_type);
+static int ftl0_parse_packet_type(unsigned char * data);
+static int ftl0_parse_packet_length(unsigned char * data);
+static int ftl0_on_the_uplink_now(uint32_t file_id);
+static int ftl0_raw_get_file_upload_record(uint32_t slot, InProcessFileUpload_t * file_upload_record);
+static int ftl0_raw_set_file_upload_record(uint32_t slot, InProcessFileUpload_t * file_upload_record);
+static int ftl0_clear_upload_table(void);
+static int ftl0_remove_upload_file(uint32_t file_id);
+static int ftl0_remove_file_upload_record(uint32_t id);
+static void test_touch(char *f);
 
 /**
  * ftl0_send_status()
@@ -132,7 +137,7 @@ int ftl0_remove_file_upload_record(uint32_t id);
  * Returns EXIT_SUCCESS unless it was unable to send the request to the TNC
  *
  */
-int ftl0_send_status() {
+static int ftl0_send_status(void) {
 	if (g_state_uplink_open == FTL0_STATE_SHUT) {
 		return EXIT_SUCCESS;
 //		unsigned char shut[] = "Shut: ABCD";
@@ -169,7 +174,7 @@ int ftl0_send_status() {
  * returns EXIT_SUCCESS it it succeeds or EXIT_FAILURE if the PB is shut or full
  *
  */
-int ftl0_add_request(char *from_callsign, int channel, int file_id) {
+static int ftl0_add_request(char *from_callsign, int channel, int file_id) {
 	if (!g_state_uplink_open) return EXIT_FAILURE;
 	if (number_on_uplink == MAX_UPLINK_LIST_LENGTH) {
 		return EXIT_FAILURE; // Uplink full
@@ -207,7 +212,7 @@ int ftl0_add_request(char *from_callsign, int channel, int file_id) {
  * return EXIT_SUCCESS unless there is no item to remove.
  *
  */
-int ftl0_remove_request(int pos) {
+static int ftl0_remove_request(int pos) {
 	//time_t now = time(0);
 	//int duration = (int)(now - uplink_list[pos].request_time);
 	//debug_print("SESSION TIME: %s connected for %d seconds\n",uplink_list[number_on_uplink].callsign, duration);
@@ -250,7 +255,7 @@ int ftl0_remove_request(int pos) {
  * Build the "open" status string that is periodically transmitted.
  * The *buffer to receive the string and its length len should be passed in.
  */
-void ftl0_make_list_str(char *buffer, int len) {
+static void ftl0_make_list_str(char *buffer, int len) {
 	if (g_state_uplink_open == FTL0_STATE_COMMAND)
 		strlcpy(buffer, "Command: ", len);
 	else
@@ -270,7 +275,7 @@ void ftl0_make_list_str(char *buffer, int len) {
 	}
 }
 
-void ftl0_debug_print_list() {
+static void ftl0_debug_print_list(void) {
 	char buffer[256];
 	ftl0_make_list_str(buffer, sizeof(buffer));
 	debug_print("%s\n",buffer);
@@ -279,7 +284,7 @@ void ftl0_debug_print_list() {
 	}
 }
 
-void ftl0_debug_print_list_item(int i) {
+static void ftl0_debug_print_list_item(int i) {
 	debug_print("--%s Ch:%d File:%d State: %d",uplink_list[i].callsign,uplink_list[i].channel,uplink_list[i].file_id,
 			uplink_list[i].state);
 	char buf[30];
@@ -334,8 +339,8 @@ If the clock is not set then we refuse logins as uploaded files can corrupt the 
  * other stations can see who has logged in??
  *
  */
-int ftl0_connection_received(char *from_callsign, char *to_callsign, int channel, int incomming, unsigned char * data) {
-	//debug_print("Connection for File Upload from: %s\n",from_callsign);
+int ftl0_connection_received(char *from_callsign, char *to_callsign, int channel) {
+	debug_print("Connection to: %s for File Upload from: %s\n",to_callsign, from_callsign);
 
 	/* Add the request, which initializes their uplink state machine. At this point we don't know the
 	 * file number, offset or dir node */
@@ -383,12 +388,12 @@ int ftl0_connection_received(char *from_callsign, char *to_callsign, int channel
  *
  * Disconnect from the station specified in to_callsign
  */
-void ftl0_disconnect(char *to_callsign, int channel) {
+static void ftl0_disconnect(char *to_callsign, int channel) {
 	debug_print("Disconnecting: %s\n", to_callsign);
 	tnc_diconnect(g_bbs_callsign, to_callsign, channel);
 }
 
-int ftl0_get_list_number_by_callsign(char *from_callsign) {
+static int ftl0_get_list_number_by_callsign(char *from_callsign) {
 	int selected_station = -1; /* The station that this event is for */
 	for (int i=0; i < number_on_uplink; i++) {
 		if (strncasecmp(from_callsign, uplink_list[i].callsign, MAX_CALLSIGN_LEN) == 0) {
@@ -405,7 +410,7 @@ int ftl0_get_list_number_by_callsign(char *from_callsign) {
  * We only receive this if the TNC has disconnected.  Remove the station
  * from the uplink list if they are still on it.
  */
-int ftl0_disconnected(char *from_callsign, char *to_callsign, unsigned char *data, int len) {
+int ftl0_disconnected(char *from_callsign) {
 	int selected_station = ftl0_get_list_number_by_callsign(from_callsign); /* The station that this event is for */
 
 	if (selected_station == -1) {
@@ -466,7 +471,7 @@ int ftl0_process_data(char *from_callsign, char *to_callsign, int channel, unsig
 		/* Process the EVENT through the UPLINK STATE MACHINE */
 		switch (ftl0_type) {
 		case AUTH_UPLOAD_CMD:
-			err = ftl0_process_auth_upload_cmd(selected_station, from_callsign, channel, data, len);
+			err = ftl0_process_auth_upload_cmd(selected_station, from_callsign, channel, data);
 			if (err != ER_NONE) {
 				// send the error
 				rc = ftl0_send_err(from_callsign, channel, err);
@@ -482,7 +487,7 @@ int ftl0_process_data(char *from_callsign, char *to_callsign, int channel, unsig
 			// We move to state UL_DATA_RX
 			uplink_list[selected_station].state = UL_DATA_RX;
 			break;
-		case UPLOAD_CMD :
+		case UPLOAD_CMD: {
 			if (g_state_uplink_open != FTL0_STATE_OPEN) {
 				rc = ftl0_send_err(from_callsign, channel, ER_ILL_FORMED_CMD);
 				ftl0_disconnect(uplink_list[selected_station].callsign, uplink_list[selected_station].channel);
@@ -492,12 +497,12 @@ int ftl0_process_data(char *from_callsign, char *to_callsign, int channel, unsig
 			/* if OK to upload send UL_GO_RESP.  We determine if it is OK by checking if we have space
 			 * and that it is a valid continue of file_id != 0
 			 * This will send UL_GO_DATA packet if checks pass */
-			int err = ER_NONE;
-			int ftl0_length = ftl0_parse_packet_length(data);
+			err = ER_NONE;
+			ftl0_length = ftl0_parse_packet_length(data);
 			if (ftl0_length != 8)
 				err = ER_ILL_FORMED_CMD;
 			else
-				err = ftl0_process_upload_cmd(selected_station, from_callsign, channel, (uint8_t *)(data+2), len);
+				err = ftl0_process_upload_cmd(selected_station, from_callsign, channel, (uint8_t *)(data+2));
 			if (err != ER_NONE) {
 				// send the error
 				rc = ftl0_send_err(from_callsign, channel, err);
@@ -513,7 +518,7 @@ int ftl0_process_data(char *from_callsign, char *to_callsign, int channel, unsig
 			// We move to state UL_DATA_RX
 			uplink_list[selected_station].state = UL_DATA_RX;
 			break;
-
+		}
 		default:
 			ftl0_disconnect(uplink_list[selected_station].callsign, uplink_list[selected_station].channel);
 			ftl0_remove_request(selected_station);
@@ -529,7 +534,7 @@ int ftl0_process_data(char *from_callsign, char *to_callsign, int channel, unsig
 		switch (ftl0_type) {
 		case DATA :
 //			debug_print("%s: UL_DATA_RX - DATA RECEIVED\n",uplink_list[selected_station].callsign);
-			err = ftl0_process_data_cmd(selected_station, from_callsign, channel, data, len);
+			err = ftl0_process_data_cmd(selected_station, data, len);
 			if (err != ER_NONE) {
 				rc = ftl0_send_nak(from_callsign, channel, err);
 				if (rc != EXIT_SUCCESS) {
@@ -554,7 +559,7 @@ int ftl0_process_data(char *from_callsign, char *to_callsign, int channel, unsig
 			break;
 		case AUTH_DATA_END :
 			//debug_print("%s: UL_DATA_RX - AUTH DATA END RECEIVED\n",uplink_list[selected_station].callsign);
-			err = ftl0_process_auth_data_end_cmd(selected_station, from_callsign, channel, data, len);
+			err = ftl0_process_auth_data_end_cmd(selected_station, data);
 			if (err != ER_NONE) {
 				rc = ftl0_send_nak(from_callsign, channel, err);
 			} else {
@@ -576,7 +581,7 @@ int ftl0_process_data(char *from_callsign, char *to_callsign, int channel, unsig
 			if (ftl0_length != 0) {
 				err = ER_BAD_HEADER; /* This will cause a NAK to be sent as the data is corrupt in some way */
 			} else {
-				err = ftl0_process_data_end_cmd(selected_station, from_callsign, channel, NULL);
+				err = ftl0_process_data_end_cmd(selected_station, NULL);
 			}
 			if (err != ER_NONE) {
 				rc = ftl0_send_nak(from_callsign, channel, err);
@@ -661,7 +666,7 @@ int ftl0_send_nak(char *from_callsign, int channel, int err) {
 	return EXIT_SUCCESS;
 }
 
-int ftl0_process_auth_upload_cmd(int selected_station, char *from_callsign, int channel, unsigned char *data, int len) {
+int ftl0_process_auth_upload_cmd(int selected_station, char *from_callsign, int channel, unsigned char *data) {
 	//struct ftl0_state_machine_t *state = &uplink_list[selected_station];
 
 	int ftl0_length = ftl0_parse_packet_length(data);
@@ -673,11 +678,10 @@ int ftl0_process_auth_upload_cmd(int selected_station, char *from_callsign, int 
 //	state->file_id = upload_cmd->continue_file_no;
 //	state->length = upload_cmd->file_length;
 
-	int pkt_len = len - 36; // Subtract the length of the datetime and the authentication vector
     //debug_print("Processing AUTH UPLOAD CMD\n");
 
     if (AuthenticatePacket(upload_cmd->dateTime, (uint8_t *) upload_cmd, ftl0_length - 32, upload_cmd->AuthenticationVector) == EXIT_SUCCESS) {
-    	return ftl0_process_upload_cmd(selected_station, from_callsign, channel, (uint8_t *)(data + 6), pkt_len);
+    	return ftl0_process_upload_cmd(selected_station, from_callsign, channel, (uint8_t *)(data + 6));
     } else {
     	return ER_ILL_FORMED_CMD;
     }
@@ -704,7 +708,7 @@ a new upload.
 file.
 
  */
-int ftl0_process_upload_cmd(int selected_station, char *from_callsign, int channel, unsigned char *data, int len) {
+static int ftl0_process_upload_cmd(int selected_station, char *from_callsign, int channel, unsigned char *data) {
 	struct ftl0_state_machine_t *state = &uplink_list[selected_station];
 
 	FTL0_UPLOAD_CMD *upload_cmd = (FTL0_UPLOAD_CMD *)(data); /* Point to the data just past the header */
@@ -721,7 +725,7 @@ int ftl0_process_upload_cmd(int selected_station, char *from_callsign, int chann
 	/* Check if data is valid */
 	if (state->file_id == 0) {
 		/* first check against the maximum allowed file size, which should be a configurable param from the ground */
-		if (state->length > g_ftl0_max_file_size)
+		if (state->length > (uint32_t)g_ftl0_max_file_size)
 			return ER_NO_ROOM;
 		/* Do we have space */
 		struct statvfs buffer;
@@ -810,7 +814,7 @@ int ftl0_process_upload_cmd(int selected_station, char *from_callsign, int chann
 				debug_print("Unable to seek %s  to end: %s\n", file_name_with_path, strerror(errno));
 				return ER_NO_SUCH_FILE_NUMBER; // something is wrong with this file - tell ground station to ask for a new number
 			} else {
-				if (state->length == off) { // we have the full file
+				if (state->length == (uint32_t)off) { // we have the full file
 					debug_print("FTL0[%d]: We already have file %04x at final offset %d -- ER FILE COMPLETE\n",state->channel, state->file_id, state->offset);
 					return ER_FILE_COMPLETE;
 				} else {
@@ -891,7 +895,7 @@ int ftl0_process_upload_cmd(int selected_station, char *from_callsign, int chann
  * new file number.
  *
  */
-int ftl0_process_data_cmd(int selected_station, char *from_callsign, int channel, unsigned char *data, int len) {
+static int ftl0_process_data_cmd(int selected_station, unsigned char *data, int len) {
 	int ftl0_type = ftl0_parse_packet_type(data);
 	if (ftl0_type != DATA) {
 		return ER_ILL_FORMED_CMD; /* We should never get this */
@@ -927,7 +931,7 @@ int ftl0_process_data_cmd(int selected_station, char *from_callsign, int channel
 	return ER_NONE;
 }
 
-int ftl0_process_auth_data_end_cmd(int selected_station, char *from_callsign, int channel, unsigned char *data, int len) {
+static int ftl0_process_auth_data_end_cmd(int selected_station, unsigned char *data) {
 	int ftl0_length = ftl0_parse_packet_length(data);
 	if (ftl0_length != sizeof(FTL0_AUTH_DATA_END)) {
 		return ER_ILL_FORMED_CMD;
@@ -938,13 +942,13 @@ int ftl0_process_auth_data_end_cmd(int selected_station, char *from_callsign, in
 	//debug_print("Processing AUTH DATA END CMD\n");
 
 	if (AuthenticatePacket(data_end_cmd->dateTime, (uint8_t *) data_end_cmd, ftl0_length - 32, data_end_cmd->AuthenticationVector)  == EXIT_SUCCESS) {
-		return ftl0_process_data_end_cmd(selected_station, from_callsign, channel, data_end_cmd);
+		return ftl0_process_data_end_cmd(selected_station, data_end_cmd);
 	} else {
 		return ER_ILL_FORMED_CMD;
 	}
 }
 
-int ftl0_process_data_end_cmd(int selected_station, char *from_callsign, int channel, FTL0_AUTH_DATA_END *data_end_cmd) {
+static int ftl0_process_data_end_cmd(int selected_station, FTL0_AUTH_DATA_END *data_end_cmd) {
 	char tmp_filename[MAX_FILE_PATH_LEN];
 	dir_get_upload_file_path_from_file_id(uplink_list[selected_station].file_id, tmp_filename, MAX_FILE_PATH_LEN);
 
@@ -1139,7 +1143,7 @@ of data_length.
 
      bits 4-0 encode 32 packet types
  */
-int ftl0_make_packet(unsigned char *data_bytes, unsigned char *info, int length, int frame_type) {
+static int ftl0_make_packet(unsigned char *data_bytes, unsigned char *info, int length, int frame_type) {
 //	FTL0_PKT_HEADER ftl0_pkt_header;
 
 	unsigned char length_lsb = length & 0xff; // least 8 bits of length
@@ -1156,17 +1160,17 @@ int ftl0_make_packet(unsigned char *data_bytes, unsigned char *info, int length,
 	return EXIT_SUCCESS;
 }
 
-int ftl0_parse_packet_type(unsigned char * data) {
+static int ftl0_parse_packet_type(unsigned char * data) {
 	int type = data[1] & 0b00011111;
 	return type;
 }
 
-int ftl0_parse_packet_length(unsigned char * data) {
+static int ftl0_parse_packet_length(unsigned char * data) {
 	int length = (data[1] >> 5) * 256 + data[0];
 	return length;
 }
 
-int ftl0_on_the_uplink_now(uint32_t file_id) {
+static int ftl0_on_the_uplink_now(uint32_t file_id) {
 	int j;
 	for (j=0; j < number_on_uplink; j++) {
 		if (uplink_list[j].state != UL_UNINIT)
@@ -1179,7 +1183,7 @@ int ftl0_on_the_uplink_now(uint32_t file_id) {
 /**
  * Read a record from the file upload table slot
  */
-int ftl0_raw_get_file_upload_record(uint32_t slot, InProcessFileUpload_t * file_upload_record) {
+static int ftl0_raw_get_file_upload_record(uint32_t slot, InProcessFileUpload_t * file_upload_record) {
 	if (slot >= MAX_IN_PROCESS_FILE_UPLOADS) return EXIT_FAILURE;
 	*file_upload_record = upload_table[slot];
 	return EXIT_SUCCESS;
@@ -1188,7 +1192,7 @@ int ftl0_raw_get_file_upload_record(uint32_t slot, InProcessFileUpload_t * file_
 /**
  * Write a record to the file upload table
  */
-int ftl0_raw_set_file_upload_record(uint32_t slot, InProcessFileUpload_t * file_upload_record) {
+static int ftl0_raw_set_file_upload_record(uint32_t slot, InProcessFileUpload_t * file_upload_record) {
 	if (slot >= MAX_IN_PROCESS_FILE_UPLOADS) return EXIT_FAILURE;
 	upload_table[slot] = *file_upload_record;
     ftl0_save_upload_table(); // if this fails we ignore it as it is not fatal
@@ -1297,7 +1301,7 @@ int ftl0_update_file_upload_record(InProcessFileUpload_t * file_upload_record) {
  * Remove the record from the upload table based on the file id
  * Return EXIT_SUCCESS if it was removed or did not exist.  Otherwise return EXIT_FAILURE;
  */
-int ftl0_remove_file_upload_record(uint32_t id) {
+static int ftl0_remove_file_upload_record(uint32_t id) {
     InProcessFileUpload_t tmp_file_upload_record;
     InProcessFileUpload_t tmp_file_upload_record2;
     tmp_file_upload_record.file_id = 0;
@@ -1351,7 +1355,7 @@ uint32_t ftl0_get_space_reserved_by_upload_table() {
  * This does not re-save the empty file.  If that file needs to be cleared then save
  * must be called seperately
  */
-int ftl0_clear_upload_table() {
+static int ftl0_clear_upload_table() {
     int i;
     for (i=0; i < MAX_IN_PROCESS_FILE_UPLOADS; i++) {
     	upload_table[i].file_id = 0;
@@ -1453,7 +1457,7 @@ int ftl0_save_upload_table() {
 	return EXIT_SUCCESS;
 }
 
-int ftl0_remove_upload_file(uint32_t file_id) {
+static int ftl0_remove_upload_file(uint32_t file_id) {
 	// Remove the tmp file
 	char file_name_with_path[MAX_FILE_PATH_LEN];
 	dir_get_upload_file_path_from_file_id(file_id, file_name_with_path, MAX_FILE_PATH_LEN);
@@ -1462,7 +1466,7 @@ int ftl0_remove_upload_file(uint32_t file_id) {
 }
 
 
-int ftl0_debug_list_upload_table() {
+static int ftl0_debug_list_upload_table(void) {
     int i;
     InProcessFileUpload_t rec;
 
@@ -1569,7 +1573,7 @@ void ftl0_maintenance(time_t now, char *upload_folder) {
  * SELF TESTS FOLLOW
  *
  */
-void test_touch(char *f) {
+static void test_touch(char *f) {
 	FILE *file = fopen ( f, "w" );
 	fclose(file);
 }
@@ -1703,7 +1707,7 @@ int test_ftl0_upload_table() {
 
 //    if (ftl0_debug_list_upload_table() != EXIT_SUCCESS) { debug_print("Could not print upload table - FAILED\n"); return EXIT_FAILURE; }
 
-    int reserved = 123 * (MAX_IN_PROCESS_FILE_UPLOADS-1) + 1000;
+    uint32_t reserved = 123 * (MAX_IN_PROCESS_FILE_UPLOADS-1) + 1000;
     if (ftl0_get_space_reserved_by_upload_table() != reserved) { debug_print("Wrong space reserved: %d  - FAILED\n",reserved); return EXIT_FAILURE; }
 
     if (ftl0_clear_upload_table() != EXIT_SUCCESS) { debug_print("Could not clear upload table - FAILED\n"); return EXIT_FAILURE;}
@@ -1875,7 +1879,7 @@ int test_ftl0_action() {
 	if (f == NULL) {
 		return ER_NO_SUCH_FILE_NUMBER;
 	}
-	for (int i=offset; i< sizeof(data); i++) {
+	for (int i=offset; i< (int)sizeof(data); i++) {
 		int c = fputc((unsigned int)data[i],f2);
 		if (c == EOF) {
 			fclose(f2);

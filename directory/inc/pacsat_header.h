@@ -144,7 +144,7 @@ HEADER;
 
 void pfh_get_8_3_filename(HEADER *hdr, char *dir_name, char *filename, int max_len);
 void pfh_get_user_filename(HEADER *hdr,  char *dir_name, char *filename, int max_len);
-HEADER *pfh_new_header();
+HEADER *pfh_new_header(void);
 HEADER * pfh_extract_header(unsigned char *buffer, int nBytes, int *size, int *crc_passed);
 int pfh_add_keyword(HEADER *pfh, char *key);
 int pfh_remove_keyword(HEADER *pfh, char *key);
@@ -162,10 +162,10 @@ HEADER * pfh_make_internal_header(time_t now, uint8_t file_type, unsigned int id
 int pfh_make_internal_file(HEADER *pfh, char *dir_folder, char *body_filename);
 
 int test_pfh_make_pacsat_file(HEADER *pfh, char *dir_folder);
-int test_pacsat_header();
+int test_pacsat_header(void);
 int write_test_msg(char *dir_folder, char *pfh_filename, char *contents, int length);
-int test_pfh_checksum() ;
+int test_pfh_checksum(void) ;
 HEADER * make_test_header(unsigned int id, char *filename, char *source, char *destination, char *title, char *user_filename) ;
-int test_pacsat_header_disk_access();
+int test_pacsat_header_disk_access(void);
 
 #endif /* PACSAT_HEADER_H_ */

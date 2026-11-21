@@ -60,7 +60,7 @@ extern int g_telem_send_period_in_seconds;
 extern int g_state_image_signing_key_number;
 
 void load_state(char *filename);
-void save_state();
+void save_state(void);
 
 
 #endif /* STATE_FILE_H_ */

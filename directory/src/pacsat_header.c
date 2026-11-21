@@ -63,18 +63,18 @@
 #define MAX_INSTALL_BODY_LEN (8u * 1024u * 1024u)
 
 /* Forward declarations */
-void header_copy_to_str(unsigned char *, int, char *, int);
-int pfh_save_pacsatfile(unsigned char * header, int header_len, char *filename, char *body_filename);
-int pfh_generate_header_bytes(HEADER *pfh, int body_size, unsigned char *header_bytes);
-unsigned char * pfh_store_char_field(unsigned char *buffer, unsigned short int id, unsigned char val);
-unsigned char * pfh_store_short_int_field(unsigned char *buffer, unsigned short int id, unsigned short int val);
-unsigned char * pfh_store_int_field(unsigned char *buffer, unsigned short int id, unsigned int val);
-unsigned char * pfh_store_str_field(unsigned char *buffer, unsigned short id, unsigned char len, char* str);
-unsigned char * add_mandatory_header(unsigned char *p, HEADER *pfh);
-unsigned char * add_extended_header(unsigned char *p, HEADER *pfh);
-unsigned char * add_optional_header(unsigned char *p, HEADER *pfh);
+static void header_copy_to_str(unsigned char *, int, char *, int);
+static int pfh_save_pacsatfile(unsigned char * header, int header_len, char *filename, char *body_filename);
+static int pfh_generate_header_bytes(HEADER *pfh, int body_size, unsigned char *header_bytes);
+static unsigned char * pfh_store_char_field(unsigned char *buffer, unsigned short int id, unsigned char val);
+static unsigned char * pfh_store_short_int_field(unsigned char *buffer, unsigned short int id, unsigned short int val);
+static unsigned char * pfh_store_int_field(unsigned char *buffer, unsigned short int id, unsigned int val);
+static unsigned char * pfh_store_str_field(unsigned char *buffer, unsigned short id, unsigned char len, char* str);
+static unsigned char * add_mandatory_header(unsigned char *p, HEADER *pfh);
+static unsigned char * add_extended_header(unsigned char *p, HEADER *pfh);
+static unsigned char * add_optional_header(unsigned char *p, HEADER *pfh);
 
-void pfh_populate_test_header(int id, HEADER *pfh, char *user_file_name);
+static void pfh_populate_test_header(int id, HEADER *pfh, char *user_file_name);
 
 /**
  * pfh_new_header()
@@ -84,7 +84,7 @@ void pfh_populate_test_header(int id, HEADER *pfh, char *user_file_name);
  *
  * Returns: A pointer to the allocated header.
  */
-HEADER *pfh_new_header() {
+HEADER *pfh_new_header(void) {
 	HEADER  *hdr;
 
 	if ((hdr = (HEADER *)malloc(sizeof(HEADER))) != NULL) {
@@ -414,7 +414,7 @@ int pfh_contains_keyword(HEADER *pfh, char *keyword) {
  * The checksums will be calculated.
  *
  */
-int pfh_generate_header_bytes(HEADER *pfh, int body_size, unsigned char *header_bytes) {
+static int pfh_generate_header_bytes(HEADER *pfh, int body_size, unsigned char *header_bytes) {
 	/* Clean up data values.  These are usually callsigns.
 	 * The spec says source and destination can be mixed case, but typically they
 	 * are in upper case */
@@ -981,7 +981,7 @@ HEADER * pfh_load_from_file(char *filename) {
  * Copy length bytes, but at most maxbytes, from a header into a string.  Terminate the string.
  *
  */
-void header_copy_to_str(unsigned char *header, int length, char *destination, int maxbytes) {
+static void header_copy_to_str(unsigned char *header, int length, char *destination, int maxbytes) {
 	if (length > maxbytes) length = maxbytes;
 
 	while (length > 0)
@@ -1040,7 +1040,7 @@ void pfh_debug_print(HEADER *pfh) {
  * Returns: EXIT_SUCCESS or EXIT_FAILURE
  *
  */
-int pfh_save_pacsatfile(unsigned char * header, int header_len, char *filename, char *body_filename) {
+static int pfh_save_pacsatfile(unsigned char * header, int header_len, char *filename, char *body_filename) {
 
 	FILE * outfile = fopen(filename, "wb");
 	if (outfile == NULL) return EXIT_FAILURE;
@@ -1101,28 +1101,28 @@ unsigned char * pfh_store_int(unsigned char *buffer, unsigned int n) {
 	return &buffer[4];
 }
 
-unsigned char * pfh_store_char_field(unsigned char *buffer, unsigned short int id, unsigned char val) {
+static unsigned char * pfh_store_char_field(unsigned char *buffer, unsigned short int id, unsigned char val) {
 	buffer = pfh_store_short(buffer,id);
 	*buffer++ = 0x01;
 	*buffer++ = val;
 	return buffer;
 }
 
-unsigned char * pfh_store_short_int_field(unsigned char *buffer, unsigned short int id, unsigned short int val) {
+static unsigned char * pfh_store_short_int_field(unsigned char *buffer, unsigned short int id, unsigned short int val) {
 	buffer = pfh_store_short(buffer,id);
 	*buffer++ = 0x02;
 	buffer = pfh_store_short(buffer, val);
 	return buffer;
 }
 
-unsigned char * pfh_store_int_field(unsigned char *buffer, unsigned short int id, unsigned int val) {
+static unsigned char * pfh_store_int_field(unsigned char *buffer, unsigned short int id, unsigned int val) {
 	buffer = pfh_store_short(buffer,id);
 	*buffer++ = 0x04;
 	buffer = pfh_store_int(buffer, val);
 	return buffer;
 }
 
-unsigned char * pfh_store_str_field(unsigned char *buffer, unsigned short id, unsigned char len, char* str) {
+static unsigned char * pfh_store_str_field(unsigned char *buffer, unsigned short id, unsigned char len, char* str) {
 	buffer = pfh_store_short(buffer,id);
 	*buffer++ = len;
 	for (int i=0; i < len; i++) {
@@ -1131,7 +1131,7 @@ unsigned char * pfh_store_str_field(unsigned char *buffer, unsigned short id, un
 	return buffer + len;
 }
 
-unsigned char * add_mandatory_header(unsigned char *p, HEADER *pfh) {
+static unsigned char * add_mandatory_header(unsigned char *p, HEADER *pfh) {
 	/* Mandatory header */
 	p = pfh_store_int_field(p, FILE_ID, pfh->fileId);
 	p = pfh_store_str_field(p, FILE_NAME, 8, pfh->fileName);
@@ -1147,7 +1147,7 @@ unsigned char * add_mandatory_header(unsigned char *p, HEADER *pfh) {
 	return p;
 }
 
-unsigned char * add_extended_header(unsigned char *p, HEADER *pfh) {
+static unsigned char * add_extended_header(unsigned char *p, HEADER *pfh) {
 	/* Extended Header - all message files have this
 	 * If a Extended Header is present, it must immediately follow the final item in
 	 * the Mandatory Header.
@@ -1170,7 +1170,7 @@ unsigned char * add_extended_header(unsigned char *p, HEADER *pfh) {
 	return p;
 }
 
-unsigned char * add_optional_header(unsigned char *p, HEADER *pfh) {
+static unsigned char * add_optional_header(unsigned char *p, HEADER *pfh) {
 	/* Optional Header items
 	 * The Mandatory Header and Extended Header may be followed by any number of
 	 * Optional Header items.  It is intended that any expansion of the PFH defini-
@@ -1345,7 +1345,7 @@ int test_pfh_make_pacsat_file(HEADER *pfh, char *dir_folder) {
 	return rc;
 }
 
-void pfh_populate_test_header(int id, HEADER *pfh, char *user_file_name) {
+static void pfh_populate_test_header(int id, HEADER *pfh, char *user_file_name) {
 	if (pfh != NULL) {
 		/* Required Header Information */
 		pfh->fileId = id;
@@ -1542,7 +1542,7 @@ int test_pfh_checksum() {
 
 
 	unsigned short int result = 0;
-	for (int i=0; i< sizeof(big_header_no_checksum); i++)
+	for (int i=0; i< (int)sizeof(big_header_no_checksum); i++)
 		result += big_header_no_checksum[i] & 0xff;
 	debug_print("CRC: %02x\n", result);
 

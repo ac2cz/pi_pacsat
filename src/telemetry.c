@@ -9,6 +9,7 @@
 #include <time.h>
 
 #include "config.h"
+#include "telemetry.h"
 #include "state_file.h"
 #include "common_config.h"
 #ifdef IORS_CONTROL_BUILD
@@ -26,7 +27,7 @@ static fstelemetry_t fstelemetry;
 
 int send_telemetry(time_t now) {
 
-	fstelemetry.timestamp = (uint32_t) time(0);
+	fstelemetry.timestamp = (uint32_t) now;
 	if (fstelemetry.timestamp < CLOCK_FLOOR || fstelemetry.timestamp > CLOCK_CEILING) {
 		/* The clock is not set or is corrupt */
 		return EXIT_FAILURE;
