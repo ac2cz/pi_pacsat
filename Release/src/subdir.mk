@@ -26,7 +26,7 @@ OBJS += \
 src/%.o: ../src/%.c src/subdir.mk
 	@echo 'Building file: $<'
 	@echo 'Invoking: GCC C Compiler'
-	gcc -DIORS_CONTROL_BUILD=1 -I../inc -I../broadcast/inc -I../ftl0/inc -I../directory/inc -I/usr/local/include/iors_common -O2 -Wshadow -Wstrict-prototypes -Wnested-externs -Wmissing-prototypes -Wundef -Wduplicated-cond -Wduplicated-branches -Wall -Wextra -Wmissing-declarations -Wredundant-decls -c -fmessage-length=0 -MMD -MP -MF"$(@:%.o=%.d)" -MT"$@" -o "$@" "$<"
+	gcc -DIORS_CONTROL_BUILD=1 -I../inc -I../broadcast/inc -I../ftl0/inc -I../directory/inc -I/usr/local/include/iors_common -O2 -Wshadow -Wstrict-prototypes -Wnested-externs -Wmissing-prototypes -Wundef -Wduplicated-cond -Wduplicated-branches -Wall -Wextra -Wmissing-declarations -Wredundant-decls -c -fmessage-length=0 -fstack-protector-all -Wformat=2 -Wformat-security -Wstrict-overflow -MMD -MP -MF"$(@:%.o=%.d)" -MT"$@" -o "$@" "$<"
 	@echo 'Finished building: $<'
 	@echo ' '
 
