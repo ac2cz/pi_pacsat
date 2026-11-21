@@ -272,7 +272,7 @@ int main(int argc, char *argv[]) {
     if (init_signed_folders(signing_folders_file) == EXIT_SUCCESS) {
     	debug_print("Loaded file of folders that require signing for installation\n");
     } else {
-    	debug_print("** No file %s for folder signing.  All installed files must be signed\n",signing_folders_file);
+    	debug_print("** No file %s for folder signing.  Signing not required.\n",signing_folders_file);
     }
 
     pc_load_signing_key(g_state_image_signing_key_number);
