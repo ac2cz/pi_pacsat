@@ -30,9 +30,9 @@ typedef struct __attribute__((__packed__)) {
     unsigned int SigningKey : 8;
     unsigned int NumSignedFolders : 8;
     unsigned int SignedFoldersFromConfig : 1;
-    unsigned int PBEnabled : 1;
+    unsigned int PBEnabled : 2;
     unsigned int UplinkEnabled : 2;
-    unsigned int pad1 : 4;
+    unsigned int pad1 : 3;
 
 } fstelemetry_t;
 #endif /* FSTELEMETRY_H_ */

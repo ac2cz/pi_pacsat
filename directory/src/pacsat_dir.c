@@ -81,7 +81,7 @@ static void dir_unlink_node(DIR_NODE *node);
 static void dir_debug_print(DIR_NODE *p);
 static int dir_load_pacsat_file(char *psf_name);
 static int dir_fs_update_header_id_and_uptime(char *file_name_with_path, HEADER *pfh);
-static int cp(const char *from, const char *to);
+//static int cp(const char *from, const char *to);
 static int make_three_test_entries(void);
 
 /* Dir variables */
@@ -754,6 +754,7 @@ DIR_NODE * dir_get_node_by_id(uint32_t file_id) {
 	return NULL;
 }
 
+#if 0
 /**
  * Utility function to copy a file
  * Based on stackoverflow answer: https://stackoverflow.com/questions/2180079/how-can-i-copy-a-file-on-unix-using-c
@@ -815,6 +816,7 @@ static int cp(const char *from, const char *to) {
     errno = saved_errno;
     return -1;
 }
+#endif
 
 /**
  * Perform maintenance on the next node in the directory
