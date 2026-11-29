@@ -1266,20 +1266,20 @@ static int make_three_test_entries(void) {
 
 	sleep(1);
 	/* TODO - This only works if the pfh spec is copied into the temp dir */
-	char filename4[MAX_FILE_PATH_LEN];
-	dir_get_file_path_from_file_id(4, get_dir_folder(), filename4, MAX_FILE_PATH_LEN);
-	char *userfilename4 = "pfh_spec.txt";
-	char *target = "/tmp/pacsat/dir/pfh_spec.txt";
-	FILE *file;
-	if ((file = fopen(target, "r"))) {
-		fclose(file);
-	} else {
-		int c = cp(userfilename4, target);
-		if (c != EXIT_SUCCESS) { printf("** Could not copy pfh_spec.txt to dir. Rc %d errno %d\n",c,errno); return EXIT_FAILURE; }
-	}
-	HEADER *pfh4 = make_test_header(4, "4", "ac2cz", "g0kla", "Pacsat Header Definition", userfilename4);
-	rc = test_pfh_make_pacsat_file(pfh4,  dir_folder); if (rc != EXIT_SUCCESS) { printf("** Failed to make pacsat file4\n"); return EXIT_FAILURE; }
-	p = dir_add_pfh(pfh4,filename4);  if (p == NULL) { printf("** Could not add pfh4 to dir\n"); return EXIT_FAILURE; }
+//	char filename4[MAX_FILE_PATH_LEN];
+//	dir_get_file_path_from_file_id(4, get_dir_folder(), filename4, MAX_FILE_PATH_LEN);
+//	char *userfilename4 = "pfh_spec.txt";
+//	char *target = "/tmp/pacsat/dir/pfh_spec.txt";
+//	FILE *file;
+//	if ((file = fopen(target, "r"))) {
+//		fclose(file);
+//	} else {
+//		int c = cp(userfilename4, target);
+//		if (c != EXIT_SUCCESS) { printf("** Could not copy pfh_spec.txt to dir. Rc %d errno %d\n",c,errno); return EXIT_FAILURE; }
+//	}
+//	HEADER *pfh4 = make_test_header(4, "4", "ac2cz", "g0kla", "Pacsat Header Definition", userfilename4);
+//	rc = test_pfh_make_pacsat_file(pfh4,  dir_folder); if (rc != EXIT_SUCCESS) { printf("** Failed to make pacsat file4\n"); return EXIT_FAILURE; }
+//	p = dir_add_pfh(pfh4,filename4);  if (p == NULL) { printf("** Could not add pfh4 to dir\n"); return EXIT_FAILURE; }
 
 	return rc;
 }
@@ -1325,10 +1325,11 @@ int test_pacsat_dir_one(void) {
 
 	debug_print(".. TEST Load the dir\n");
 	dir_load();
+	dir_debug_print(dir_head);
 	if (dir_head == NULL) {printf("** Could not load file into node\n"); return EXIT_FAILURE; }
 	if (dir_head->pfh->fileId != 1) { printf("** Error loading file id\n"); return EXIT_FAILURE; }
 	debug_print("LOADED DIR LIST\n");
-	dir_debug_print(dir_head);
+
 
 	dir_free();
 

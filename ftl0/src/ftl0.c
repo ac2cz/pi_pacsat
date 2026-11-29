@@ -69,6 +69,7 @@ struct ftl0_state_machine_t {
 static struct ftl0_state_machine_t uplink_list[MAX_UPLINK_LIST_LENGTH];
 
 static InProcessFileUpload_t upload_table[MAX_IN_PROCESS_FILE_UPLOADS];
+static char upload_table_path[MAX_FILE_PATH_LEN];
 
 static int number_on_uplink = 0; /* This keeps track of how many stations are connected */
 static int current_station_on_uplink = 0; /* This keeps track of which station we will send data to next */
@@ -183,17 +184,19 @@ static int ftl0_add_request(char *from_callsign, int channel, int file_id) {
 	/* Each station can only be on the Uplink once, so reject if the callsign is already in the list */
 	for (int i=0; i < number_on_uplink; i++) {
 		if ((strcmp(uplink_list[i].callsign, from_callsign) == 0)) {
-			return EXIT_FAILURE; // Station is already on the PB
+			return EXIT_FAILURE; // Station is already on the Uplink
 		}
 	}
 
+	time_t now = time(0);
 	strlcpy(uplink_list[number_on_uplink].callsign, from_callsign, MAX_CALLSIGN_LEN);
 	uplink_list[number_on_uplink].state = UL_CMD_OK;
 	uplink_list[number_on_uplink].channel = channel;
 	uplink_list[number_on_uplink].file_id = file_id;
 	uplink_list[number_on_uplink].offset = 0;
 	uplink_list[number_on_uplink].length = 0;
-	uplink_list[number_on_uplink].request_time = time(0);
+	uplink_list[number_on_uplink].request_time = now;
+	uplink_list[number_on_uplink].TIMER_T3 = now; /* Start T3 */
 
 	number_on_uplink++;
 
@@ -227,6 +230,9 @@ static int ftl0_remove_request(int pos) {
 			uplink_list[i-1].channel = uplink_list[i].channel;
 			uplink_list[i-1].file_id = uplink_list[i].file_id;
 			uplink_list[i-1].request_time = uplink_list[i].request_time;
+			uplink_list[i-1].offset = uplink_list[i].offset;
+			uplink_list[i-1].length = uplink_list[i].length;
+			uplink_list[i-1].TIMER_T3 = uplink_list[i].TIMER_T3;
 		}
 	}
 
@@ -379,7 +385,6 @@ int ftl0_connection_received(char *from_callsign, char *to_callsign, int channel
 		error_print("Could not send FTL0 LOGIN packet to TNC \n");
 		return EXIT_FAILURE;
 	}
-	uplink_list[current_station_on_uplink].TIMER_T3 = time(0); /* Start T3 */
 	return EXIT_SUCCESS;
 }
 
@@ -452,6 +457,7 @@ int ftl0_process_data(char *from_callsign, char *to_callsign, int channel, unsig
 		}
 		ftl0_disconnect(uplink_list[selected_station].callsign, uplink_list[selected_station].channel);
 		ftl0_remove_request(selected_station);
+		return EXIT_FAILURE;
 	}
 
 	//int ftl0_length = ftl0_parse_packet_length(data);
@@ -805,7 +811,9 @@ static int ftl0_process_upload_cmd(int selected_station, char *from_callsign, in
 		FILE * f = fopen(file_name_with_path, "rb");
 		if (f != NULL) { // File is already on disk
 			//debug_print("File is already on disk\n");
-			int32_t off = fseek(f, 0, SEEK_END);
+			long off = -1;
+			if (fseek(f, 0L, SEEK_END) == 0)
+				off = ftell(f);
 			int32_t rc = fclose(f);
 			if (rc != 0) {
 				debug_print("Unable to close %s: %s\n", file_name_with_path, strerror(errno));
@@ -815,7 +823,7 @@ static int ftl0_process_upload_cmd(int selected_station, char *from_callsign, in
 				return ER_NO_SUCH_FILE_NUMBER; // something is wrong with this file - tell ground station to ask for a new number
 			} else {
 				if (state->length == (uint32_t)off) { // we have the full file
-					debug_print("FTL0[%d]: We already have file %04x at final offset %d -- ER FILE COMPLETE\n",state->channel, state->file_id, state->offset);
+					debug_print("FTL0[%d]: We already have file %04x at final offset %ld -- ER FILE COMPLETE\n",state->channel, state->file_id, off);
 					return ER_FILE_COMPLETE;
 				} else {
 					// Somehow the file is on disk but the wrong length.  So we must treat this as a new file
@@ -972,23 +980,32 @@ static int ftl0_process_data_end_cmd(int selected_station, FTL0_AUTH_DATA_END *d
 			/* A plain, unauthenticated DATA_END cannot finalize an upload in
 		           command mode. Fail closed — this is the bypass we deny. */
 			error_print("FTL0: unauthenticated DATA_END rejected in command mode\n");
+			free(pfh);
 			return ER_ILL_FORMED_CMD;
 		}
 		//debug_print("HEADER: File: %4x Pkt: %4x\n", pfh->headerCRC, header_check);
 		if (data_end_cmd->header_check != pfh->headerCRC) {
 			free(pfh);
+			if (remove(tmp_filename) != 0) {
+				error_print("Could not remove the temp file: %s\n", tmp_filename);
+			}
 			return ER_HEADER_CHECK;
 		}
 		//debug_print("BODY: File: %4x Pkt: %4x\n", pfh->bodyCRC, body_check);
 		if (data_end_cmd->body_check != pfh->bodyCRC) {
 			free(pfh);
+			if (remove(tmp_filename) != 0) {
+				error_print("Could not remove the temp file: %s\n", tmp_filename);
+			}
 			return ER_BODY_CHECK;
 		}
 
 		/* Really make sure this file was uploaded by a command station with no manipulation of the RF data */
 		uint8_t computed[crypto_hash_sha256_BYTES];
-		if (hash_file(tmp_filename, computed) != EXIT_SUCCESS)
+		if (hash_file(tmp_filename, computed) != EXIT_SUCCESS) {
+			free(pfh);
 			return ER_SERVER_FSYS;
+		}
 		if (sodium_memcmp(computed, data_end_cmd->file_hash, sizeof(computed)) != 0) {
 		    error_print("FTL0: file hash mismatch for %04x - discarding\n",
 		                uplink_list[selected_station].file_id);
@@ -1015,12 +1032,13 @@ static int ftl0_process_data_end_cmd(int selected_station, FTL0_AUTH_DATA_END *d
 	char new_filename[MAX_FILE_PATH_LEN];
 	dir_get_file_path_from_file_id(uplink_list[selected_station].file_id, get_dir_folder(), new_filename, MAX_FILE_PATH_LEN);
 	if (rename(tmp_filename, new_filename) == EXIT_SUCCESS) {
+		ftl0_remove_file_upload_record(uplink_list[selected_station].file_id);
 		DIR_NODE *p = dir_add_pfh(pfh, new_filename);
 		if (p == NULL) {
 			error_print("** Could not add %s to dir\n",new_filename);
 			free(pfh);
-			if (remove(tmp_filename) != 0) {
-				error_print("Could not remove the temp file: %s\n", new_filename);
+			if (remove(new_filename) != 0) {
+				error_print("Could not remove the file: %s\n", new_filename);
 			}
 			return ER_NO_ROOM; /* This is a bit of a guess at the error, but it is unclear why else this would fail. */
 		}
@@ -1103,7 +1121,6 @@ int ftl0_next_action() {
 			ftl0_disconnect(uplink_list[current_station_on_uplink].callsign, uplink_list[current_station_on_uplink].channel);
 			ftl0_remove_request(current_station_on_uplink);
 			/* If we removed a station then we don't want/need to increment the current station pointer */
-			uplink_list[current_station_on_uplink].TIMER_T3 = 0; /* stop the timer */
 			return EXIT_SUCCESS;
 		}
 	}
@@ -1371,8 +1388,12 @@ static int ftl0_clear_upload_table() {
  * Load the upload table from disk.
  */
 int ftl0_load_upload_table() {
-	//debug_print("Loading upload table from: %s:\n", g_upload_table_path);
-	FILE *file = fopen ( g_upload_table_path, "r" );
+	strlcpy(upload_table_path, get_data_folder(),MAX_FILE_PATH_LEN);
+	strlcat(upload_table_path,"/",MAX_FILE_PATH_LEN);
+	strlcat(upload_table_path,g_upload_table_name,MAX_FILE_PATH_LEN);
+
+	debug_print("Loading upload table from: %s:\n", upload_table_path);
+	FILE *file = fopen ( upload_table_path, "r" );
 	if ( file == NULL ) {
 		/* No error if the file is missing.  It has not yet been created. */
 		//error_print("Could not load upload table file: %s\n", g_upload_table_path);
@@ -1382,52 +1403,51 @@ int ftl0_load_upload_table() {
 	char *search = ",";
 	char line [ MAX_CONFIG_LINE_LENGTH ]; /* or other suitable maximum line size */
 	char *token;
-	while ( fgets ( line, sizeof line, file ) != NULL ) /* read a line */ {
+	while (fgets(line, sizeof line, file) != NULL) {
+	    if (i >= MAX_IN_PROCESS_FILE_UPLOADS) {
+	        /* More lines than slots, probably the wrong file */
+	        fclose(file);
+	        ftl0_clear_upload_table();
+	        return EXIT_FAILURE;
+	    }
+	    InProcessFileUpload_t rec;
+	    memset(&rec, 0, sizeof(rec));
 
-		/* Token will point to the part before the , */
-		token = strtok(line, search);
-		if (token == NULL) continue;
-		//debug_print("%s",token);
-		uint32_t id = strtoul(token, NULL, 0);
-		upload_table[i].file_id = id;
+	    token = strtok(line, search);
+	    if (token == NULL) continue;
+	    rec.file_id = strtoul(token, NULL, 10);
 
-		token = strtok(NULL, search);
-		if (token == NULL) continue;
-		//debug_print(" , %s",token);
-		uint32_t len = strtoul(token, NULL, 0);
-		upload_table[i].length = len;
+	    token = strtok(NULL, search);
+	    if (token == NULL) continue;
+	    rec.length = strtoul(token, NULL, 10);
 
-		token = strtok(NULL, search);
-		if (token == NULL) continue;
-		//debug_print(" , %s",token);
-		uint32_t t = strtoul(token, NULL, 0);
-		upload_table[i].request_time = t;
+	    token = strtok(NULL, search);
+	    if (token == NULL) continue;
+	    rec.request_time = strtoul(token, NULL, 10);
 
-		token = strtok(NULL, search);
-		if (token == NULL) continue;
-		//debug_print(" , %s",token);
-		strlcpy(upload_table[i].callsign, token,sizeof(upload_table[i].callsign));
+	    token = strtok(NULL, search);
+	    if (token == NULL) continue;
+	    if (strcmp(token, "NONE") != 0)
+	        strlcpy(rec.callsign, token, sizeof(rec.callsign));
 
-		token = strtok(NULL, search);
-		if (token == NULL) continue;
-		token[strcspn(token,"\n")] = 0; // Remove the nul termination to get rid of the new line
-		//debug_print(" , %s\n",token);
-		uint32_t off = strtoul(token, NULL, 0);
-		upload_table[i].offset = off;
-		i++;
-		if (i >= MAX_IN_PROCESS_FILE_UPLOADS) {
-			ftl0_clear_upload_table();
-			return EXIT_FAILURE; // probablly the wrong file with too many lines
-		}
+	    token = strtok(NULL, search);
+	    if (token == NULL) continue;
+	    token[strcspn(token, "\n")] = 0;
+	    rec.offset = strtoul(token, NULL, 10);
+
+	    upload_table[i] = rec;
+	    i++;
 	}
-	fclose ( file );
+	fclose(file);
 	return EXIT_SUCCESS;
 }
 
 int ftl0_save_upload_table() {
+	if (upload_table_path[0] == 0)
+		return EXIT_FAILURE;
 	int rc = 0;
 	char tmp_filename[MAX_FILE_PATH_LEN];
-	strlcpy(tmp_filename, g_upload_table_path, sizeof(tmp_filename));
+	strlcpy(tmp_filename, upload_table_path, sizeof(tmp_filename));
 	strlcat(tmp_filename, ".tmp", sizeof(tmp_filename));
 	//debug_print("Saving upload table to: %s:\n", g_upload_table_path);
 	int i;
@@ -1449,9 +1469,12 @@ int ftl0_save_upload_table() {
 			return EXIT_FAILURE;
 		}
 	}
-	fclose(file);
-	if (rename(tmp_filename, g_upload_table_path) != 0) {
-		error_print("Could not rename the upload table file\n");
+	if (fflush(file) != 0) { fclose(file); return EXIT_FAILURE; }
+	if (fsync(fileno(file)) != 0) { fclose(file); return EXIT_FAILURE; }
+	if (fclose(file) != 0) return EXIT_FAILURE;
+	if (rename(tmp_filename, upload_table_path) != 0) {
+	    error_print("Could not rename the upload table file\n");
+	    return EXIT_FAILURE;
 	}
 
 	return EXIT_SUCCESS;
@@ -1585,6 +1608,9 @@ int test_ftl0_upload_table() {
 
     char * upload_folder = "/tmp/pacsat/upload";
     dir_init("/tmp");
+
+    if (ftl0_load_upload_table() != EXIT_SUCCESS)
+    		debug_print("Could not load the upload table, resetting...\n");
 
     if (ftl0_clear_upload_table() != EXIT_SUCCESS) { debug_print("Could not clear upload table - FAILED\n"); return EXIT_FAILURE;}
 
@@ -1787,7 +1813,7 @@ int test_ftl0_frame() {
 int test_ftl0_list() {
 	printf("##### TEST FTL0 LIST\n");
 	int rc = EXIT_SUCCESS;
-
+	g_state_uplink_open=true;
 	rc = ftl0_add_request("AC2CZ", 0,3);
 	if (rc != EXIT_SUCCESS) {printf("** Could not add uplink request AC2CZ for file 3\n"); return EXIT_FAILURE; }
 	rc = ftl0_add_request("G0KLA", 0, 2);

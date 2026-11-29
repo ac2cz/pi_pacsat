@@ -59,7 +59,7 @@ extern char g_bbs_callsign[MAX_CALLSIGN_LEN];
 extern char g_broadcast_callsign[MAX_CALLSIGN_LEN];
 extern char g_digi_callsign[MAX_CALLSIGN_LEN];
 extern int g_max_frames_in_tx_buffer;
-extern char g_upload_table_path[MAX_FILE_PATH_LEN];
+extern char g_upload_table_name[MAX_FILE_PATH_LEN];
 
 void load_config(char *filename);
 

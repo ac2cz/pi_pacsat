@@ -51,7 +51,7 @@ int g_serial_fd = -1;
 uint8_t g_image_signing_public_key[IMAGE_PUBLICKEY_BYTES];
 #endif
 
-char g_upload_table_path[MAX_FILE_PATH_LEN] = "pacsat_upload_table.dat";
+char g_upload_table_name[MAX_FILE_PATH_LEN] = "pacsat_upload_table.dat";
 
 
 void load_config(char *filename) {
@@ -89,7 +89,7 @@ void load_config(char *filename) {
 					int n = atoi(value);
 					g_max_frames_in_tx_buffer = n;
 				} else if (strcmp(key, CONFIG_UPLOAD_TABLE_PATH) == 0) {
-					strlcpy(g_upload_table_path, value,sizeof(g_upload_table_path));
+					strlcpy(g_upload_table_name, value,sizeof(g_upload_table_name));
 				} else {
 					error_print("Unknown key in %s file: %s\n",filename, key);
 				}

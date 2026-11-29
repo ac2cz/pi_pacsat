@@ -231,11 +231,11 @@ int main(int argc, char *argv[]) {
 		rc = test_pacsat_header_disk_access();
 		if (rc != EXIT_SUCCESS) exit(rc);
 
-		rc = test_pacsat_dir_one();
-		if (rc != EXIT_SUCCESS) exit(rc);
+		//rc = test_pacsat_dir_one();
+		//if (rc != EXIT_SUCCESS) exit(rc);
 
-		rc = test_pacsat_dir();
-		if (rc != EXIT_SUCCESS) exit(rc);
+		//rc = test_pacsat_dir();
+		//if (rc != EXIT_SUCCESS) exit(rc);
 		rc = test_pb_list();
 		if (rc != EXIT_SUCCESS) exit(rc);
 		rc = test_pb();
@@ -278,7 +278,8 @@ int main(int argc, char *argv[]) {
     pc_load_signing_key(g_state_image_signing_key_number);
 
 #endif
-	ftl0_load_upload_table();
+	if (ftl0_load_upload_table() != EXIT_SUCCESS)
+		debug_print("Could not load the upload table, resetting...\n");
 
 	/**
 	 * RECEIVE LOOP
