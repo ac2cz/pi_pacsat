@@ -644,6 +644,10 @@ static int pc_purge_files(char *folder) {
 
 static int pc_delete_file_from_folder(DIR_NODE *node, char *folder, int is_directory_folder) {
 //	debug_print("Deleting %d from %s with keywords %s\n",node->pfh->fileId, node->pfh->userFileName, node->pfh->keyWords);
+	if (pfh_contains_keyword(node->pfh, get_folder_str(FolderSigning))) {
+		/* Can not delete a file that is installed in the Signing Folder. Must overwrite with a signed file */
+		return EXIT_FAILURE;
+	}
 	char dest_file[MAX_FILE_PATH_LEN];
 	char file_name[10];
 	snprintf(file_name, 10, "%04x",node->pfh->fileId);
