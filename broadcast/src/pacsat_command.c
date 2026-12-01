@@ -90,6 +90,8 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 			return EXIT_SUCCESS; // Duplicate
 		}
 		last_command_rc = EXIT_SUCCESS; // We can also change this if we in fact send an err or ok command
+		pb_set_status_pending();
+
 
 //		debug_print("Auth Command\n");
 		log_alog2f(WARN_LOG, g_log_filename, ALOG_COMMAND, from_callsign, 0, sw_command->namespaceNumber, sw_command->comArg.command,

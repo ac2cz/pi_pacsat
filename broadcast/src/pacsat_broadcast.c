@@ -427,8 +427,11 @@ void pb_process_frame(char *from_callsign, unsigned char *data, int len) {
     }
     if (pid == PID_COMMAND) {
         pc_handle_command(from_callsign, data, len);
-    	pb_status_pending = true;
     }
+}
+
+void pb_set_status_pending(void) {
+	pb_status_pending = true;
 }
 
 static int pb_check_auth(char *from_callsign, unsigned char *data, int *len, int min_body_len) {
