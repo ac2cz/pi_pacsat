@@ -72,6 +72,9 @@ int pc_handle_command(char *from_callsign, unsigned char *data, int len) {
 			if (r != EXIT_SUCCESS) {
 				debug_print("\n Error : Could not send ERR Response to TNC \n");
 			}
+			log_alog2f(ERR_LOG, g_log_filename, ALOG_COMMAND_ERR, from_callsign, 0, sw_command->namespaceNumber, sw_command->comArg.command,
+							sw_command->comArg.arguments[0],sw_command->comArg.arguments[1],sw_command->comArg.arguments[2],sw_command->comArg.arguments[3]);
+
 			last_command_rc = EXIT_FAILURE;
 			return EXIT_FAILURE;
 		}
@@ -715,6 +718,8 @@ int pb_send_cmd_ok(char *from_callsign) {
  *
  */
 int pb_send_cmd_err(char *from_callsign, int err) {
+	log_alog1(ERR_LOG, g_log_filename, ALOG_IORS_COMMAND_ERR, err);
+	if (strlen(from_callsign) == 0) return EXIT_SUCCESS; /* Internal command, no response sent */
 	int rc = EXIT_SUCCESS;
 	char buffer[8 + strlen(from_callsign)];  // "NO -X " + callsign + CR + NUL
 	int len = snprintf(buffer, sizeof(buffer), "NO -%d %s\r", err, from_callsign);
